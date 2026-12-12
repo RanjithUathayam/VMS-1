@@ -12,11 +12,12 @@ import { JoVendorNavigationService } from './services/jo-vendor-navigation.servi
 import { UserManagementComponent } from './components/user-management/user-management.component';
 import { QcInspectionComponent } from './components/qc-inspection/qc-inspection.component';
 import { QcReportComponent } from './components/qc-report/qc-report.component';
+import { JoStatusReportComponent } from './components/jo-status-report/jo-status-report.component';
 import { QcNavigationService } from './services/qc-navigation.service';
 
 declare const Swal: any;
 
-type View = 'dashBoard' | 'vendor' | 'warehouse' | 'gate' | 'partyBinMaster' | 'joStatus' | 'userManagement' | 'qcInspection' | 'qcReport';
+type View = 'dashBoard' | 'vendor' | 'warehouse' | 'gate' | 'partyBinMaster' | 'joStatus' | 'joStatusReport' | 'userManagement' | 'qcInspection' | 'qcReport';
 
 @Component({
   selector: 'app-root',
@@ -27,7 +28,7 @@ type View = 'dashBoard' | 'vendor' | 'warehouse' | 'gate' | 'partyBinMaster' | '
   imports: [
     CommonModule, LoginComponent, VendorEntryComponent, WarehouseApprovalComponent,
     GateEntryComponent, DashboardComponent, PartyBinMasterComponent,
-    JoStatusComponent, UserManagementComponent, QcInspectionComponent, QcReportComponent,
+    JoStatusComponent, UserManagementComponent, QcInspectionComponent, QcReportComponent, JoStatusReportComponent,
   ],
 })
 export class AppComponent {
@@ -46,6 +47,8 @@ export class AppComponent {
   canSeeDashBoard       = computed(() => this.authService.hasPermission('dashBoard'));
   canSeePartyBinMaster  = computed(() => this.authService.hasPermission('partyBinMaster'));
   canSeeJoStatus        = computed(() => this.authService.hasPermission('joStatus'));
+  // Anyone who can open JO Status can also open its report (vendors get their own JOs only)
+  canSeeJoStatusReport  = computed(() => this.authService.hasPermission('joStatusReport') || this.authService.hasPermission('joStatus'));
   canSeeUserManagement  = computed(() => this.authService.hasPermission('userManagement'));
   canSeeQcInspection    = computed(() => this.authService.hasPermission('qcInspection'));
   canSeeQcReport        = computed(() => this.authService.hasPermission('qcReport') || this.authService.hasPermission('qcApprove'));
@@ -63,10 +66,13 @@ export class AppComponent {
       const user = this.currentUser();
       if (!user) return;
       const priority: View[] = [
-        'vendor', 'dashBoard', 'joStatus', 'warehouse',
+        'vendor', 'dashBoard', 'joStatus', 'joStatusReport', 'warehouse',
         'gate', 'partyBinMaster', 'qcInspection', 'qcReport', 'userManagement',
       ];
-      const first = priority.find(v => v === 'qcReport' ? this.canSeeQcReport() : this.authService.hasPermission(v));
+      const first = priority.find(v =>
+        v === 'qcReport'       ? this.canSeeQcReport() :
+        v === 'joStatusReport' ? this.canSeeJoStatusReport() :
+        this.authService.hasPermission(v));
       if (first) this.setView(first);
     }, { allowSignalWrites: true });
 

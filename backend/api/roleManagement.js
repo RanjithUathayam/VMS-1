@@ -12,6 +12,7 @@ const ALL_SCREENS = [
     { key: 'gate',            label: 'Gate Entry' },
     { key: 'partyBinMaster',  label: 'Party Bin Master' },
     { key: 'joStatus',        label: 'JO Status' },
+    { key: 'joStatusReport',  label: 'JO Status Report' },
     { key: 'userManagement',  label: 'User Management' },
     { key: 'qcInspection',    label: 'QC Inspection' },
     { key: 'qcReport',        label: 'QC Report' },
@@ -172,11 +173,11 @@ function parsePermissions(raw) {
 async function ensureDefaultRoles() {
     const defaults = [
         { roleName: 'admin',     displayName: 'Administrator', description: 'Full system access — all screens and user management.',
-          permissions: ['dashBoard','vendor','warehouse','gate','partyBinMaster','joStatus','userManagement','qcInspection','qcReport','qcApprove'] },
+          permissions: ['dashBoard','vendor','warehouse','gate','partyBinMaster','joStatus','joStatusReport','userManagement','qcInspection','qcReport','qcApprove'] },
         { roleName: 'manager',   displayName: 'Manager',       description: 'View JO Status overview, production details and warehouse approvals.',
-          permissions: ['dashBoard','warehouse','joStatus'] },
+          permissions: ['dashBoard','warehouse','joStatus','joStatusReport'] },
         { roleName: 'vendor',    displayName: 'Vendor',        description: 'Access vendor entry process and JO Status.',
-          permissions: ['vendor','joStatus'] },
+          permissions: ['vendor','joStatus','joStatusReport'] },
         { roleName: 'watchman',  displayName: 'Watchman',      description: 'Access Dashboard and Gate Entry.',
           permissions: ['dashBoard','gate'] },
         { roleName: 'inventory', displayName: 'Inventory',     description: 'Access Vendor Entry and Party Bin Master.',

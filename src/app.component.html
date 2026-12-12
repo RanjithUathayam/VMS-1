@@ -47,6 +47,11 @@
             JO Status
           </button>
         }
+        @if(canSeeJoStatusReport()) {
+          <button (click)="setView('joStatusReport')" [class]="activeView() === 'joStatusReport' ? 'bg-indigo-600 text-white' : 'text-gray-300 hover:bg-slate-800 hover:text-white'" class="w-full flex items-center px-4 py-2 mt-2 text-sm font-semibold rounded-lg transition-colors duration-200">
+            JO Status Report
+          </button>
+        }
         @if(canSeeQcInspection()) {
           <button (click)="setView('qcInspection')" [class]="activeView() === 'qcInspection' ? 'bg-indigo-600 text-white' : 'text-gray-300 hover:bg-slate-800 hover:text-white'" class="w-full flex items-center px-4 py-2 mt-2 text-sm font-semibold rounded-lg transition-colors duration-200">
             QC Inspection
@@ -123,6 +128,9 @@
             }
             @case ('joStatus') {
                 <jo-status></jo-status>
+            }
+            @case ('joStatusReport') {
+                <jo-status-report></jo-status-report>
             }
             @case ('userManagement') {
                 <user-management></user-management>

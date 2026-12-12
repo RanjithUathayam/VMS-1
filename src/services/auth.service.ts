@@ -109,11 +109,11 @@ export class AuthService {
 
     private defaultPermissions(role: string, screen: string): boolean {
         const map: Record<string, string[]> = {
-            admin:     ['dashBoard','vendor','warehouse','gate','partyBinMaster','joStatus','userManagement','qcInspection','qcReport','qcApprove'],
-            manager:   ['dashBoard','warehouse','joStatus'],
-            vendor:    ['vendor','joStatus'],
+            admin:     ['dashBoard','vendor','warehouse','gate','partyBinMaster','joStatus','joStatusReport','userManagement','qcInspection','qcReport','qcApprove'],
+            manager:   ['dashBoard','warehouse','joStatus','joStatusReport'],
+            vendor:    ['vendor','joStatus','joStatusReport'],
             watchman:  ['dashBoard','gate'],
-            inventory: ['vendor','partyBinMaster','joStatus'],
+            inventory: ['vendor','partyBinMaster','joStatus','joStatusReport'],
             operator:  ['vendor'],
         };
         return (map[role] || []).includes(screen);

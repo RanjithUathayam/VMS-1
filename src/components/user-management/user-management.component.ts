@@ -29,6 +29,7 @@ export const ALL_SCREENS = [
     { key: 'gate',            label: 'Gate Entry' },
     { key: 'partyBinMaster',  label: 'Party Bin Master' },
     { key: 'joStatus',        label: 'JO Status' },
+    { key: 'joStatusReport',  label: 'JO Status Report' },
     { key: 'userManagement',  label: 'User Management' },
     { key: 'qcInspection',    label: 'QC Inspection' },
     { key: 'qcReport',        label: 'QC Report' },

@@ -1,0 +1,164 @@
+<div class="qc-wrap">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+    <div>
+      <h2 class="text-xl font-bold text-slate-800">JO Status Report</h2>
+      <p class="text-sm text-slate-500">
+        @if (isVendor()) { Job orders for <b>{{ vendorName() }}</b> — stage-wise production status }
+        @else { All vendors — stage-wise production status of every job order }
+      </p>
+    </div>
+    <button class="btn-secondary" [disabled]="loading() || !rows().length" (click)="exportCsv()">Export to Excel (CSV)</button>
+  </div>
+
+  <!-- Filters -->
+  @if (filter(); as f) {
+    <section class="card p-4 mb-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+        <label class="fld"><span>From date</span>
+          <input class="inp" type="date" [value]="f.fromDate" (change)="setFilter('fromDate', $any($event.target).value)" /></label>
+        <label class="fld"><span>To date</span>
+          <input class="inp" type="date" [value]="f.toDate" (change)="setFilter('toDate', $any($event.target).value)" /></label>
+        @if (!isVendor()) {
+          <label class="fld"><span>Vendor</span>
+            <input class="inp" placeholder="Code or name" [value]="f.vendor" (input)="setFilter('vendor', $any($event.target).value)" (keyup.enter)="apply()" /></label>
+        }
+        <label class="fld"><span>Style</span>
+          <input class="inp" [value]="f.style" (input)="setFilter('style', $any($event.target).value)" (keyup.enter)="apply()" /></label>
+        <label class="fld"><span>Status</span>
+          <select class="inp" (change)="setFilter('progress', $any($event.target).value)">
+            <option value="" [selected]="!f.progress">All</option>
+            @for (p of progressOptions; track p) { <option [value]="p" [selected]="f.progress === p">{{ p }}</option> }
+          </select></label>
+        <label class="fld"><span>Search</span>
+          <input class="inp" placeholder="JO no, doc no…" [value]="f.search" (input)="setFilter('search', $any($event.target).value)" (keyup.enter)="apply()" /></label>
+      </div>
+      <div class="flex justify-end gap-2 mt-3">
+        <button class="btn-secondary" (click)="reset()">Reset</button>
+        <button class="btn-primary" [disabled]="loading()" (click)="apply()">{{ loading() ? 'Loading…' : 'Apply filters' }}</button>
+      </div>
+    </section>
+  }
+
+  @if (error()) {
+    <div class="mb-4 p-4 rounded-lg bg-rose-50 text-rose-800 text-sm">{{ error() }}</div>
+  }
+
+  <!-- Summary -->
+  @if (summary(); as s) {
+    <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 mb-4">
+      <button class="kpi text-left" (click)="quickFilter('')"><span>Total JOs</span><b>{{ s.totalJo }}</b></button>
+      @if (!isVendor()) { <div class="kpi"><span>Vendors</span><b>{{ s.vendors }}</b></div> }
+      <div class="kpi"><span>Order qty</span><b>{{ s.orderQty | number }}</b></div>
+      <div class="kpi"><span>Packed qty</span><b class="!text-emerald-700">{{ s.packedQty | number }}</b></div>
+      <div class="kpi"><span>Balance qty</span><b class="!text-amber-700">{{ s.balanceQty | number }}</b></div>
+      <button class="kpi text-left" (click)="quickFilter('Not Started')"><span>Not started</span><b>{{ s.notStarted }}</b></button>
+      <button class="kpi text-left" (click)="quickFilter('In Progress')"><span>In progress</span><b class="!text-amber-700">{{ s.inProgress }}</b></button>
+      <button class="kpi text-left" (click)="quickFilter('Completed')"><span>Completed</span><b class="!text-sky-700">{{ s.completed }}</b></button>
+      <button class="kpi text-left" (click)="quickFilter('Vendor Entry Created')"><span>Vendor entry</span><b class="!text-emerald-700">{{ s.vendorEntry }}</b></button>
+    </div>
+  }
+
+  <!-- Results -->
+  <section class="card">
+    <div class="overflow-x-auto">
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th>JO No</th><th>Date</th><th>Doc</th>
+            @if (!isVendor()) { <th>Vendor</th> }
+            <th>Style</th><th class="text-right">Order</th>
+            @for (s of stageCols; track s.col) { <th class="text-right" [title]="s.label">{{ s.short }}</th> }
+            <th class="text-right">Balance</th><th>Progress</th><th>Current stage</th><th>Status</th><th>Updated</th><th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of rows(); track r.Id) {
+            <tr class="cursor-pointer" (click)="openDetail(r)">
+              <td class="font-semibold text-indigo-700 whitespace-nowrap">{{ r.JO_No }}</td>
+              <td class="whitespace-nowrap">{{ fmtDate(r.EntryDate || r.CreatedAt) }}</td>
+              <td class="whitespace-nowrap">{{ r.DocType }} {{ r.DocNum }}</td>
+              @if (!isVendor()) {
+                <td class="max-w-[200px] truncate" [title]="r.VendorCode + ' — ' + r.VendorName">{{ r.VendorName }}<br><span class="text-xs text-slate-500">{{ r.VendorCode }}</span></td>
+              }
+              <td class="max-w-[160px] truncate" [title]="r.Style">{{ r.Style }}</td>
+              <td class="text-right font-semibold">{{ r.OrderQty | number }}</td>
+              @for (s of stageCols; track s.col) {
+                <td class="text-right" [class.text-slate-400]="!stageQty(r, s.col)">{{ stageQty(r, s.col) | number }}</td>
+              }
+              <td class="text-right font-semibold" [class.text-amber-700]="r.BalanceQty > 0">{{ r.BalanceQty | number }}</td>
+              <td class="min-w-[110px]">
+                <div class="flex items-center gap-2">
+                  <div class="flex-1 h-1.5 rounded-full bg-slate-200 overflow-hidden"><div class="h-full bg-emerald-500" [style.width.%]="r.CompletionPct"></div></div>
+                  <span class="text-xs text-slate-600 w-10 text-right">{{ r.CompletionPct }}%</span>
+                </div>
+              </td>
+              <td class="whitespace-nowrap">{{ r.CurrentStage }}</td>
+              <td><span class="badge" [ngClass]="progressClass(r.Progress)">{{ r.Progress }}</span></td>
+              <td class="whitespace-nowrap text-xs text-slate-500">{{ fmtDate(r.UpdatedAt) }}@if (r.UpdatedBy) {<br>{{ r.UpdatedBy }}}</td>
+              <td><button class="link" (click)="openDetail(r); $event.stopPropagation()">View</button></td>
+            </tr>
+          } @empty {
+            <tr><td [attr.colspan]="isVendor() ? 17 : 18" class="text-center text-slate-500 py-10">{{ loading() ? 'Loading…' : 'No job orders match these filters.' }}</td></tr>
+          }
+        </tbody>
+        @if (rows().length) {
+          <tfoot>
+            <tr>
+              <th [attr.colspan]="isVendor() ? 4 : 5">Total ({{ rows().length }} JOs)</th>
+              <th class="text-right">{{ totals().orderQty | number }}</th>
+              @for (q of totals().stages; track $index) { <th class="text-right">{{ q | number }}</th> }
+              <th class="text-right">{{ totals().balanceQty | number }}</th>
+              <th colspan="5"></th>
+            </tr>
+          </tfoot>
+        }
+      </table>
+    </div>
+  </section>
+
+  <!-- Detail modal -->
+  @if (detailJo(); as jo) {
+    <div class="fixed inset-0 z-[2000] flex items-center justify-center bg-slate-900/50 p-4" (click)="closeDetail()">
+      <div class="card w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden" (click)="$event.stopPropagation()">
+        <div class="flex items-start justify-between p-4 border-b border-slate-200 bg-slate-50">
+          <div>
+            <h3 class="font-bold text-slate-800">{{ jo.JO_No }} <span class="badge ml-2" [ngClass]="progressClass(jo.Progress)">{{ jo.Progress }}</span></h3>
+            <p class="text-xs text-slate-500 mt-1">{{ jo.VendorName }} ({{ jo.VendorCode }}) · {{ jo.Style }} · {{ jo.DocType }} {{ jo.DocNum }}</p>
+          </div>
+          <button class="link" (click)="closeDetail()">✕</button>
+        </div>
+        <div class="p-4 overflow-y-auto">
+          <div class="grid grid-cols-3 sm:grid-cols-6 gap-2 mb-4">
+            @for (s of stageCols; track s.col) {
+              <div class="kpi"><span>{{ s.short }}</span><b class="!text-base">{{ stageQty(jo, s.col) | number }}</b><em class="!text-slate-500">of {{ jo.OrderQty | number }}</em></div>
+            }
+          </div>
+          @if (jo.VendorEntryId) {
+            <div class="mb-4 p-3 rounded-lg bg-emerald-50 text-emerald-800 text-sm">
+              Vendor entry created on {{ fmtDate(jo.VendorEntryDate) }} — final qty <b>{{ jo.VendorEntryQty | number }}</b>
+            </div>
+          }
+          @if (detailLoading()) {
+            <p class="text-center text-slate-500 py-6 text-sm">Loading entries…</p>
+          } @else if (!detailGroups().length) {
+            <p class="text-center text-slate-500 py-6 text-sm">No line entries recorded for this JO yet.</p>
+          } @else {
+            @for (g of detailGroups(); track g.stage) {
+              <div class="mb-3">
+                <div class="sec !mb-1 flex justify-between"><span>{{ g.stage }}</span><em class="text-slate-500">{{ g.total | number }} pcs</em></div>
+                <table class="tbl">
+                  <thead><tr><th>Line</th><th>Date</th><th class="text-right">Qty</th></tr></thead>
+                  <tbody>
+                    @for (l of g.lines; track $index) {
+                      <tr><td>{{ l.line }}</td><td>{{ l.date }}</td><td class="text-right">{{ l.qty | number }}</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          }
+        </div>
+      </div>
+    </div>
+  }
+</div>

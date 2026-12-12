@@ -191,7 +191,7 @@ router.post('/login/vendor', loginLimiter, async (req, res) => {
                 partyCode: dbUser.CardCode,
                 name: dbUser.CardName || 'N/A',
                 role: 'vendor',
-                permissions: ['vendor', 'joStatus'],
+                permissions: ['vendor', 'joStatus', 'joStatusReport'],
             };
             const token = signToken(user);
             return res.json({ ...user, token });
