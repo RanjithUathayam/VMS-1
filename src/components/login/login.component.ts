@@ -20,6 +20,7 @@ export class LoginComponent {
     mobileNumber = signal('');
     otp = signal('');
     otpSent = signal(false);
+    otpSentMessage = signal('');
 
     // Member login state
     username = signal('');
@@ -77,6 +78,7 @@ export class LoginComponent {
         const result:any = await this.authService.sendOtp(this.mobileNumber());
         if (result.success) 
         {
+            this.otpSentMessage.set(result.message);
             this.otpSent.set(true);
         } 
         else {

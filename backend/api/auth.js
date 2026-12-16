@@ -6,6 +6,7 @@ const { ipKeyGenerator } = require('express-rate-limit');
 const { pool, sql } = require('../db');
 const { signToken, authenticate } = require('../middleware/auth');
 const { sendServerError } = require('../utils/respond');
+const { sendOtpEmail } = require('../utils/mailer');
 
 const INTERAKT_API_TOKEN = process.env.INTERAKT_API_TOKEN;
 const BCRYPT_ROUNDS = 12;
@@ -68,39 +69,11 @@ const loginLimiter = rateLimit({
     message: { message: 'Too many login attempts. Please try again later.' },
 });
 
-// POST /api/auth/send-otp
-// Generates and sends an OTP via WhatsApp
-router.post('/send-otp', otpRequestLimiter, async (req, res) => {
-    const { mobileNumber } = req.body;
-    if (!mobileNumber) {
-        return res.status(400).send({ message: 'Mobile number is required.' });
-    }
-
-    // 1. Verify vendor exists
-    try {
-        const result = await pool.request()
-            .input('mobileNumber', sql.NVarChar, mobileNumber)
-            .query(`
-                SELECT TOP 1 CardCode FROM OCRD
-                WHERE (Phone1 = @mobileNumber OR Phone2 = @mobileNumber) AND validFor = 'Y' AND CardType = 'S'
-            `);
-
-        if (result.recordset.length === 0) {
-            return res.status(404).send({ message: 'Vendor not found or not valid.' });
-        }
-    }
-    catch (err) {
-        return sendServerError(res, err, 'send-otp:lookup', 'Could not connect to the vendor directory.');
-    }
-
-    // 2. Generate and store OTP
-    const otp = crypto.randomInt(1000, 10000).toString(); // 4-digit OTP, CSPRNG
-    const expires = Date.now() + 5 * 60 * 1000; // 5 minute expiry
-    otpStore.set(mobileNumber, { otp, expires, attempts: 0 });
-
-    // 3. Send OTP via Interakt API — never echo the OTP back in the HTTP response.
+/** Sends the OTP via the Interakt WhatsApp API. Never throws; returns true only if accepted. */
+async function sendOtpWhatsApp(mobileNumber, otp) {
     if (!INTERAKT_API_TOKEN) {
-        return sendServerError(res, new Error('INTERAKT_API_TOKEN is not configured'), 'send-otp:config', 'OTP delivery is not configured.');
+        console.error('[send-otp:whatsapp] INTERAKT_API_TOKEN is not configured — message not sent.');
+        return false;
     }
 
     try {
@@ -131,14 +104,60 @@ router.post('/send-otp', otpRequestLimiter, async (req, res) => {
         });
 
         if (!response.ok) {
-            return res.status(500).send({ message: 'Failed to send OTP to WhatsApp.' });
+            console.error(`[send-otp:whatsapp] Interakt responded with HTTP ${response.status}`);
         }
-
-        return res.status(200).send({ success: true, message: 'OTP sent successfully via WhatsApp.' });
-
+        return response.ok;
     } catch (error) {
-        return sendServerError(res, error, 'send-otp:whatsapp', 'An error occurred while sending the OTP.');
+        console.error('[send-otp:whatsapp] send failed:', error);
+        return false;
     }
+}
+
+// POST /api/auth/send-otp
+// Generates an OTP and sends it via WhatsApp, plus email if OCRD.MailAddres holds a valid address
+router.post('/send-otp', otpRequestLimiter, async (req, res) => {
+    const { mobileNumber } = req.body;
+    if (!mobileNumber) {
+        return res.status(400).send({ message: 'Mobile number is required.' });
+    }
+
+    // 1. Verify vendor exists
+    let vendorEmail;
+    try {
+        const result = await pool.request()
+            .input('mobileNumber', sql.NVarChar, mobileNumber)
+            .query(`
+                SELECT TOP 1 CardCode, MailAddres FROM OCRD
+                WHERE (Phone1 = @mobileNumber OR Phone2 = @mobileNumber) AND validFor = 'Y' AND CardType = 'S'
+            `);
+
+        if (result.recordset.length === 0) {
+            return res.status(404).send({ message: 'Vendor not found or not valid.' });
+        }
+        vendorEmail = result.recordset[0].MailAddres;
+    }
+    catch (err) {
+        return sendServerError(res, err, 'send-otp:lookup', 'Could not connect to the vendor directory.');
+    }
+
+    // 2. Generate and store OTP
+    const otp = crypto.randomInt(1000, 10000).toString(); // 4-digit OTP, CSPRNG
+    const expires = Date.now() + 5 * 60 * 1000; // 5 minute expiry
+    otpStore.set(mobileNumber, { otp, expires, attempts: 0 });
+
+    // 3. Send to WhatsApp and, when the vendor has a valid email address, to email as well.
+    //    One successful channel is enough to log in. Never echo the OTP back in the HTTP response.
+    const [whatsappSent, emailSent] = await Promise.all([
+        sendOtpWhatsApp(mobileNumber, otp),
+        sendOtpEmail(vendorEmail, otp),
+    ]);
+
+    if (!whatsappSent && !emailSent) {
+        return res.status(500).send({ message: 'Failed to send OTP. Please try again later.' });
+    }
+
+    const channels = [whatsappSent && 'WhatsApp', emailSent && 'your registered email'].filter(Boolean).join(' and ');
+    return res.status(200).send({ success: true, message: `An OTP has been sent to ${channels}.` });
 });
 
 
