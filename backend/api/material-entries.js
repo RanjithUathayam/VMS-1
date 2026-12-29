@@ -303,13 +303,12 @@ router.put('/gate-inward/:EntryId', authorize('gate'), async (req, res) => {
     try {
         await pool.request()
             .input("EntryId", sql.BigInt, EntryId)
-            .input("GateInwardDate", sql.DateTime, new Date())
             .input("AuthorizedBy", sql.NVarChar, authorizedBy)
             .query(`
                 UPDATE MaterialTransactions
                 SET
                     Status='Received',
-                    GateInwardDate=@GateInwardDate,
+                    GateInwardDate=GETDATE(), -- DB server local time (IST); a JS Date would be stored as UTC
                     AuthorizedBy=@AuthorizedBy,
                     SAPStatus='N'
                 WHERE EntryId =@EntryId;
